@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Product Listing – Task 3</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com"/>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+    <link rel="stylesheet" th:href="@{/css/style.css}"/>
+</head>
+<body>
+
+<!-- ===== NAVBAR ===== -->
+<nav class="navbar">
+    <a class="navbar-brand" th:href="@{/}">🛒 ProductShop</a>
+    <div class="navbar-links">
+        <a th:href="@{/}" class="nav-link">All Products</a>
+        <a th:href="@{/products/new}" class="btn btn-primary">+ Add Product</a>
+    </div>
+</nav>
+
+<!-- Flash messages -->
+<div th:if="${successMsg}" class="flash flash-success" th:text="${successMsg}"></div>
+<div th:if="${errorMsg}"   class="flash flash-error"   th:text="${errorMsg}"></div>
+
+<div class="page-layout">
+
+    <!-- ===== PAGE HEADER ===== -->
+    <div class="page-header">
+        <div>
+            <h1>Product Listing</h1>
+            <p class="header-sub"
+               th:text="${totalElements} + ' product' + (${totalElements} != 1 ? 's' : '') + ' found'">
+                20 products found
+            </p>
+        </div>
+        <a th:href="@{/products/new}" class="btn btn-primary">+ Add Product</a>
+    </div>
+
+    <div class="content-layout">
+
+        <!-- ===== FILTER SIDEBAR ===== -->
+        <aside class="filter-sidebar">
+            <form th:action="@{/}" method="get" id="filterForm">
+
+                <div class="filter-header">
+                    <h3>🔍 Filters</h3>
+                    <a th:href="@{/}" class="btn-reset">Reset All</a>
+                </div>
+
+                <!-- Search -->
+                <div class="filter-section">
+                    <label for="search">Search</label>
+                    <input type="text" id="search" name="search"
+                           class="filter-input"
+                           placeholder="Search products..."
+                           th:value="${filter.search}"
+                           oninput="debounceSubmit()"/>
+                </div>
+
+                <!-- Category -->
+                <div class="filter-section">
+                    <label>Category</label>
+                    <div class="category-list">
+                        <a th:href="@{/(search=${filter.search},minPrice=${filter.minPrice},maxPrice=${filter.maxPrice},sortBy=${filter.sortBy},sortDir=${filter.sortDir},size=${filter.size})}"
+                           th:classappend="${(filter.category == null or filter.category == '') ? 'active' : ''}"
+                           class="category-btn">All Categories</a>
+
+                        <a th:each="cat : ${allCategories}"
+                           th:href="@{/(category=${cat},search=${filter.search},minPrice=${filter.minPrice},maxPrice=${filter.maxPrice},sortBy=${filter.sortBy},sortDir=${filter.sortDir},size=${filter.size})}"
+                           th:text="${cat}"
+                           th:classappend="${filter.category == cat ? 'active' : ''}"
+                           class="category-btn">Category</a>
+                    </div>
+                </div>
+
+                <!-- Hidden fields to keep existing filters when form submits -->
+                <input type="hidden" name="category"  th:value="${filter.category}"/>
+                <input type="hidden" name="sortBy"    th:value="${filter.sortBy}"/>
+                <input type="hidden" name="sortDir"   th:value="${filter.sortDir}"/>
+                <input type="hidden" name="size"      th:value="${filter.size}"/>
+                <input type="hidden" name="page"      value="0"/>
+
+                <!-- Price Range -->
+                <div class="filter-section">
+                    <label>Price Range
+                        <span class="price-hint"
+                              th:text="'(₹' + ${#numbers.formatInteger(globalMinPrice,1,'COMMA')} + ' – ₹' + ${#numbers.formatInteger(globalMaxPrice,1,'COMMA')} + ')'">
+                        </span>
+                    </label>
+                    <div class="price-inputs">
+                        <input type="number" name="minPrice" id="minPrice"
+                               class="filter-input price-input"
+                               placeholder="Min ₹" min="0"
+                               th:value="${filter.minPrice}"/>
+                        <span class="price-sep">–</span>
+                        <input type="number" name="maxPrice" id="maxPrice"
+                               class="filter-input price-input"
+                               placeholder="Max ₹" min="0"
+                               th:value="${filter.maxPrice}"/>
+                    </div>
+                    <button type="submit" class="btn-apply">Apply Price</button>
+                </div>
+
+                <!-- Sort -->
+                <div class="filter-section">
+                    <label for="sortBy">Sort By</label>
+                    <select name="sortBy" id="sortBy" class="filter-select" onchange="this.form.submit()">
+                        <option value="price"    th:selected="${filter.sortBy == 'price'}">Price</option>
+                        <option value="name"     th:selected="${filter.sortBy == 'name'}">Name</option>
+                        <option value="category" th:selected="${filter.sortBy == 'category'}">Category</option>
+                        <option value="stock"    th:selected="${filter.sortBy == 'stock'}">Stock</option>
+                    </select>
+                    <div class="sort-dir">
+                        <button type="submit" name="sortDir" value="asc"
+                                th:classappend="${filter.sortDir == 'asc'} ? 'active' : ''"
+                                class="sort-btn">↑ Asc</button>
+                        <button type="submit" name="sortDir" value="desc"
+                                th:classappend="${filter.sortDir == 'desc'} ? 'active' : ''"
+                                class="sort-btn">↓ Desc</button>
+                    </div>
+                </div>
+
+            </form>
+        </aside>
+
+        <!-- ===== PRODUCT GRID ===== -->
+        <main class="products-area">
+
+            <!-- Active filter tags -->
+            <div class="results-bar" th:if="${totalElements > 0}">
+                <span th:text="${totalElements} + ' result' + (${totalElements} != 1 ? 's' : '')"></span>
+                <div class="active-filters-note">
+                    <span th:if="${filter.category != null and filter.category != ''}"
+                          class="filter-tag" th:text="${filter.category}"></span>
+                    <span th:if="${filter.search != null and filter.search != ''}"
+                          class="filter-tag" th:text="'&quot;' + ${filter.search} + '&quot;'"></span>
+                    <span th:if="${filter.minPrice != null or filter.maxPrice != null}"
+                          class="filter-tag"
+                          th:text="'₹' + (${filter.minPrice != null} ? ${filter.minPrice} : '0') + ' – ₹' + (${filter.maxPrice != null} ? ${filter.maxPrice} : '∞')">
+                    </span>
+                </div>
+            </div>
+
+            <!-- Empty state -->
+            <div th:if="${products.empty}" class="empty-state">
+                <div class="empty-icon">📭</div>
+                <h3>No products found</h3>
+                <p>Try adjusting your filters or search query.</p>
+                <a th:href="@{/}" class="btn btn-outline">Clear Filters</a>
+            </div>
+
+            <!-- Products grid -->
+            <div class="products-grid" th:if="${!products.empty}">
+                <div th:each="product : ${products}" class="product-card">
+
+                    <div class="card-category-badge">
+                        <span th:switch="${product.category}">
+                            <span th:case="'Electronics'">📱</span>
+                            <span th:case="'Computers'">💻</span>
+                            <span th:case="'Audio'">🎧</span>
+                            <span th:case="'Footwear'">👟</span>
+                            <span th:case="'Clothing'">👕</span>
+                            <span th:case="*">📦</span>
+                        </span>
+                        <span th:text="${product.category}">Category</span>
+                    </div>
+
+                    <div class="card-body">
+                        <h3 class="card-title" th:text="${product.name}">Product Name</h3>
+                        <p class="card-desc"
+                           th:text="${product.description != null ? product.description : 'No description available.'}">
+                            Description
+                        </p>
+                    </div>
+
+                    <div class="card-footer">
+                        <div class="card-price"
+                             th:text="'₹' + ${#numbers.formatInteger(product.price, 1, 'COMMA')}">
+                            ₹0
+                        </div>
+                        <div th:classappend="${product.stock == 0 ? 'stock-out' : (product.stock <= 20 ? 'stock-low' : 'stock-ok')}"
+                             class="card-stock"
+                             th:text="${product.stock == 0 ? 'Out of Stock' : product.stock + ' in stock'}">
+                            In stock
+                        </div>
+                    </div>
+
+                    <!-- Action buttons -->
+                    <div class="card-actions">
+                        <a th:href="@{/products/{id}/edit(id=${product.id})}"
+                           class="card-action-btn edit-btn" title="Edit">✏️</a>
+
+                        <form th:action="@{/products/{id}/delete(id=${product.id})}"
+                              method="post" style="display:inline"
+                              onsubmit="return confirm('Delete this product?')">
+                            <button type="submit" class="card-action-btn delete-btn" title="Delete">🗑️</button>
+                        </form>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- ===== PAGINATION ===== -->
+            <div class="pagination" th:if="${totalPages > 1}">
+                <span class="page-info"
+                      th:text="'Page ' + (${currentPage + 1}) + ' of ' + ${totalPages}">
+                </span>
+
+                <div class="page-controls">
+                    <!-- Prev -->
+                    <a th:if="${hasPrevious}"
+                       th:href="@{/(page=${currentPage - 1},category=${filter.category},search=${filter.search},minPrice=${filter.minPrice},maxPrice=${filter.maxPrice},sortBy=${filter.sortBy},sortDir=${filter.sortDir},size=${filter.size})}"
+                       class="page-btn">← Prev</a>
+                    <span th:unless="${hasPrevious}" class="page-btn disabled">← Prev</span>
+
+                    <!-- First page ellipsis -->
+                    <th:block th:if="${pageStart > 0}">
+                        <a th:href="@{/(page=0,category=${filter.category},search=${filter.search},minPrice=${filter.minPrice},maxPrice=${filter.maxPrice},sortBy=${filter.sortBy},sortDir=${filter.sortDir},size=${filter.size})}"
+                           class="page-btn">1</a>
+                        <span th:if="${pageStart > 1}" class="page-ellipsis">…</span>
+                    </th:block>
+
+                    <!-- Page range -->
+                    <th:block th:each="i : ${#numbers.sequence(pageStart, pageEnd)}">
+                        <a th:href="@{/(page=${i},category=${filter.category},search=${filter.search},minPrice=${filter.minPrice},maxPrice=${filter.maxPrice},sortBy=${filter.sortBy},sortDir=${filter.sortDir},size=${filter.size})}"
+                           th:text="${i + 1}"
+                           th:classappend="${i == currentPage ? 'active' : ''}"
+                           class="page-btn">1</a>
+                    </th:block>
+
+                    <!-- Last page ellipsis -->
+                    <th:block th:if="${pageEnd < totalPages - 1}">
+                        <span th:if="${pageEnd < totalPages - 2}" class="page-ellipsis">…</span>
+                        <a th:href="@{/(page=${totalPages - 1},category=${filter.category},search=${filter.search},minPrice=${filter.minPrice},maxPrice=${filter.maxPrice},sortBy=${filter.sortBy},sortDir=${filter.sortDir},size=${filter.size})}"
+                           th:text="${totalPages}"
+                           class="page-btn">N</a>
+                    </th:block>
+
+                    <!-- Next -->
+                    <a th:if="${hasNext}"
+                       th:href="@{/(page=${currentPage + 1},category=${filter.category},search=${filter.search},minPrice=${filter.minPrice},maxPrice=${filter.maxPrice},sortBy=${filter.sortBy},sortDir=${filter.sortDir},size=${filter.size})}"
+                       class="page-btn">Next →</a>
+                    <span th:unless="${hasNext}" class="page-btn disabled">Next →</span>
+                </div>
+            </div>
+
+        </main>
+    </div>
+</div>
+
+<script th:src="@{/js/app.js}"></script>
+</body>
+</html>
